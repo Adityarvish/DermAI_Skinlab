@@ -1,0 +1,19 @@
+version: "3.9"
+
+services:
+  skin-assistant:
+    build: ./backend
+    image: dermai-skin-assistant
+    container_name: skin-assistant
+    ports:
+      - "8000:8000"
+    environment:
+      - GROQ_API_KEY=${:-}
+    volumes:
+      - ./frontend:/app/frontend:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3

@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DermAI — Live Skin Intelligence</title>
+<style>
+:root{
+  --bg:#f6f8fc;--surface:#ffffff;--panel:#f9fbff;--panel2:#f2f6fc;
+  --border:#dde5ef;--border2:#cfd9e6;
+  --accent:#3b82f6;--accent2:#14b8a6;--accent3:#8b5cf6;
+  --ok:#22c55e;--warn:#f59e0b;--danger:#ef4444;--info:#3b82f6;
+  --text:#1e293b;--muted:#64748b;--muted2:#94a3b8;
+  --r:14px;--mono:'JetBrains Mono',monospace;--sans:'Inter',system-ui,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;display:flex;flex-direction:column;overflow-x:hidden}
+
+/* Header */
+header{display:flex;align-items:center;justify-content:space-between;padding:16px 24px;border-bottom:1px solid #e6edf5;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.04);position:sticky;top:0;z-index:100;gap:12px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;font-size:1.1rem;font-weight:800;letter-spacing:-.5px}
+.logo-chip{padding:4px 10px;border-radius:6px;background:linear-gradient(135deg,var(--accent),var(--accent2));font-size:.7rem;font-weight:700;color:#fff;letter-spacing:.5px}
+.hdr-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pill{display:flex;align-items:center;gap:5px;padding:5px 11px;border-radius:99px;border:1px solid var(--border);font-size:.72rem;font-family:var(--mono);color:var(--muted)}
+.pill.live{border-color:var(--ok);color:var(--ok)}
+.pill.err{border-color:var(--danger);color:var(--danger)}
+.pill .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.pill.live .dot{animation:blink .9s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+.face-chip{display:flex;align-items:center;gap:5px;font-size:.72rem;color:var(--muted)}
+.fdot{width:7px;height:7px;border-radius:50%;background:var(--muted);transition:all .3s}
+.fdot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.shape-chip{font-size:.7rem;padding:3px 9px;border-radius:99px;background:var(--accent)15;border:1px solid var(--accent)30;color:var(--accent);font-family:var(--mono);text-transform:capitalize}
+
+/* Layout */
+main{display:grid;grid-template-columns:minmax(0,1.15fr) 390px;gap:18px;padding:18px 24px;flex:1;align-items:start}
+@media(max-width:1000px){main{grid-template-columns:1fr;padding:12px}}
+
+/* Camera */
+.cam-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;position:sticky;top:70px;box-shadow:0 8px 24px rgba(15,23,42,.08)}
+.cam-header{display:flex;align-items:center;justify-content:space-between;padding:11px 15px;border-bottom:1px solid var(--border);font-size:.78rem;gap:8px;flex-wrap:wrap}
+.cam-label{font-weight:600;display:flex;align-items:center;gap:6px}
+.fps-badge{font-family:var(--mono);color:var(--muted);font-size:.68rem}
+.video-wrap{position:relative;background:#eef4fb;aspect-ratio:4/3;overflow:hidden}
+video{width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1)}
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#heatmapCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity .4s;mix-blend-mode:screen}
+.scan-line{position:absolute;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);box-shadow:0 0 16px var(--accent);opacity:0;transition:opacity .3s;top:0}
+.scan-line.active{opacity:1;animation:scan 2.8s ease-in-out infinite}
+@keyframes scan{0%{top:0%}100%{top:100%}}
+.placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:var(--muted);background:#eef4fb}
+.placeholder svg{opacity:.25}
+.placeholder p{font-size:.85rem;text-align:center;max-width:200px;line-height:1.55}
+
+/* Heatmap toggle */
+.heatmap-btn{padding:4px 10px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:.68rem;cursor:pointer;transition:all .2s;font-family:var(--mono)}
+.heatmap-btn.on{border-color:var(--warn);color:var(--warn);background:var(--warn)10}
+
+.cam-footer{display:flex;gap:10px;padding:12px 15px;border-top:1px solid var(--border);background:var(--panel);align-items:center;flex-wrap:wrap}
+.btn-p{flex:1;min-width:100px;padding:10px;border:none;border-radius:10px;cursor:pointer;background:linear-gradient(135deg,#3b82f6,#2563eb);color:#fff;font-weight:600;font-size:.82rem;transition:.25s}
+.btn-p:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 10px 20px rgba(59,130,246,.25)}.btn-p:disabled{opacity:.38;cursor:not-allowed}
+.btn-s{padding:9px 16px;border:1px solid var(--border);border-radius:8px;cursor:pointer;background:transparent;color:var(--muted);font-size:.82rem;transition:all .2s}
+.btn-s:hover:not(:disabled){border-color:var(--danger);color:var(--danger)}.btn-s:disabled{opacity:.32;cursor:not-allowed}
+
+/* Sidebar */
+.sidebar{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden;box-shadow:0 8px 24px rgba(15,23,42,.08)}
+.card-hd{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border);font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.9px;color:var(--muted)}
+.card-hd .tag{font-size:.62rem;padding:2px 7px;border-radius:99px;letter-spacing:0;text-transform:none}
+.tag-groq{background:linear-gradient(135deg,#ff6b6b20,#ffd93d20);color:#ffd93d;border:1px solid #ffd93d30}
+.tag-cv{background:var(--info)15;color:var(--info);border:1px solid var(--info)30}
+.tag-nat{background:var(--ok)15;color:var(--ok);border:1px solid var(--ok)30}
+.tag-shop{background:var(--accent2)15;color:var(--accent2);border:1px solid var(--accent2)30}
+.card-body{padding:14px;display:flex;flex-direction:column;gap:10px}
+
+/* Condition Card */
+.cond-name{font-size:1.35rem;font-weight:800;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;min-height:1.8rem;text-transform:capitalize}
+.score-row{display:flex;align-items:center;gap:12px}
+.score-ring{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.95rem;font-family:var(--mono);position:relative;flex-shrink:0}
+.score-ring::before{content:'';position:absolute;inset:5px;border-radius:50%;background:var(--surface)}
+.score-ring span{position:relative;z-index:1}
+.sev-info{flex:1}.sev-txt{font-size:.82rem;font-weight:600;text-transform:capitalize}.sev-sub{font-size:.68rem;color:var(--muted);margin-top:2px}
+.conf-row{display:flex;align-items:center;gap:8px}
+.conf-bar{flex:1;height:4px;background:var(--border);border-radius:99px;overflow:hidden}
+.conf-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:99px;transition:width .5s ease}
+.conf-pct{font-family:var(--mono);font-size:.7rem;color:var(--muted);width:28px;text-align:right}
+.urg-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:99px;font-size:.7rem;font-weight:600;margin-top:2px}
+.urg-low{background:var(--ok)12;color:var(--ok);border:1px solid var(--ok)35}
+.urg-med{background:var(--warn)12;color:var(--warn);border:1px solid var(--warn)35}
+.urg-hi{background:var(--danger)12;color:var(--danger);border:1px solid var(--danger)35}
+
+/* Zone Detections (Pillar 2) */
+.zone-grid{display:flex;flex-direction:column;gap:6px}
+.zone-row{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;background:var(--panel);font-size:.78rem}
+.zone-name{font-weight:600;min-width:90px;text-transform:capitalize;font-size:.75rem}
+.zone-issue{flex:1;color:var(--text);text-transform:capitalize}
+.zone-sev{font-family:var(--mono);font-size:.65rem;padding:2px 6px;border-radius:4px}
+.zsev-mild{background:var(--ok)18;color:var(--ok)}
+.zsev-moderate{background:var(--warn)18;color:var(--warn)}
+.zsev-severe{background:var(--danger)18;color:var(--danger)}
+.zsev-none{background:var(--muted2);color:var(--muted)}
+.zone-conf{font-family:var(--mono);font-size:.65rem;color:var(--muted);min-width:32px;text-align:right}
+
+/* Explainability (Pillar 3) */
+.explain-box{padding:11px 13px;border-radius:8px;background:var(--panel);border-left:3px solid var(--accent);font-size:.8rem;line-height:1.6;color:var(--text)}
+.explain-box .why-label{font-size:.65rem;font-family:var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:.7px;margin-bottom:5px}
+.cv-metrics{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.metric-chip{background:var(--panel2);border-radius:6px;padding:6px 9px}
+.metric-chip .ml{font-size:.62rem;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:.5px}
+.metric-chip .mv{font-size:.8rem;font-weight:700;font-family:var(--mono);margin-top:2px;color:var(--text)}
+
+/* Remedies */
+.remedy-list{display:flex;flex-direction:column;gap:6px}
+.remedy-item{display:flex;align-items:flex-start;gap:9px;padding:8px 10px;border-radius:8px;background:var(--panel);font-size:.79rem;line-height:1.45}
+.remedy-icon{font-size:.95rem;flex-shrink:0;margin-top:1px}
+
+/* Medicines (Pillar 5 ingredient) */
+.med-list{display:flex;flex-direction:column;gap:8px}
+.med-card{padding:10px 12px;border-radius:8px;background:var(--panel);border-left:3px solid var(--warn)}
+.med-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.med-name{font-weight:700;font-size:.82rem}
+.med-type{font-size:.62rem;font-family:var(--mono);padding:2px 6px;border-radius:4px;background:var(--warn)18;color:var(--warn)}
+.med-ing{font-size:.72rem;margin-top:5px;padding:4px 8px;border-radius:5px;background:var(--panel2)}
+.med-ing .ing-label{color:var(--muted);font-size:.62rem;font-family:var(--mono)}
+.med-ing .ing-name{color:var(--warn);font-weight:600;font-size:.72rem}
+.med-ing .ing-why{color:var(--text);font-size:.7rem;margin-top:2px}
+.med-note{font-size:.71rem;color:var(--muted);margin-top:4px}
+
+/* Products (Pillar 5 ingredient) */
+.prod-list{display:flex;flex-direction:column;gap:8px}
+.prod-card{padding:10px 12px;border-radius:8px;background:var(--panel);border-left:3px solid var(--accent2)}
+.prod-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.prod-name{font-weight:700;font-size:.82rem}
+.prod-cat{font-size:.62rem;font-family:var(--mono);padding:2px 6px;border-radius:4px;background:var(--accent2)18;color:var(--accent2);text-transform:capitalize}
+.prod-ing{font-size:.72rem;margin-top:5px;padding:4px 8px;border-radius:5px;background:var(--panel2)}
+.prod-ing .ing-label{color:var(--muted);font-size:.62rem;font-family:var(--mono)}
+.prod-ing .ing-name{color:var(--accent2);font-weight:600;font-size:.72rem}
+.prod-ing .ing-why{color:var(--text);font-size:.7rem;margin-top:2px}
+.prod-why{font-size:.71rem;color:var(--muted);margin-top:4px}
+
+/* Grooming (Pillar 4) */
+.groom-hero{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:8px;background:var(--panel2);border:1px solid var(--border2)}
+.face-shape-icon{font-size:2rem;flex-shrink:0}
+.groom-hero-text .gh-label{font-size:.62rem;font-family:var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+.groom-hero-text .gh-shape{font-size:.95rem;font-weight:700;text-transform:capitalize;margin:2px 0}
+.groom-tips{display:flex;flex-direction:column;gap:6px}
+.groom-tip{display:flex;align-items:flex-start;gap:9px;padding:8px 10px;border-radius:8px;background:var(--panel);font-size:.79rem;line-height:1.45}
+.groom-tip-icon{font-size:.95rem;flex-shrink:0;margin-top:1px}
+
+/* Doctor alert */
+.doc-alert{display:flex;align-items:center;gap:9px;padding:11px 13px;border-radius:8px;background:var(--danger)10;border:1px solid var(--danger)35;font-size:.79rem;color:var(--danger);font-weight:600}
+
+/* Empty */
+.empty{text-align:center;color:var(--muted);font-size:.78rem;padding:14px 0;font-style:italic}
+
+/* Skeleton */
+.skel{height:11px;border-radius:5px;background:linear-gradient(90deg,var(--border) 25%,var(--panel) 50%,var(--border) 75%);background-size:200% 100%;animation:shimmer 1.4s infinite;margin:3px 0}
+@keyframes shimmer{0%{background-position:200%}100%{background-position:-200%}}
+.skel.w70{width:70%}.skel.w50{width:50%}.skel.w85{width:85%}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🔬 DermAI <span class="logo-chip">LIVE</span></div>
+  <div class="hdr-right">
+    <div class="face-chip"><div class="fdot" id="fdot"></div><span id="fLabel" style="font-size:.72rem">No face</span></div>
+    <span class="shape-chip" id="shapeChip" style="display:none" id="shapeChip"></span>
+    <span class="fps-badge"><span id="fpsVal">0</span> fps</span>
+    <div class="pill" id="statusPill"><div class="dot"></div><span id="statusTxt">Disconnected</span></div>
+  </div>
+</header>
+
+<main>
+  <!-- ── Camera ── -->
+  <div class="cam-card">
+    <div class="cam-header">
+      <span class="cam-label">📷 Live Face Scanner</span>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button class="heatmap-btn" id="hmBtn" title="Toggle severity heatmap">🌡 Heatmap</button>
+        <span class="fps-badge"><span id="fpsVal2">0</span> fps</span>
+      </div>
+    </div>
+    <div class="video-wrap">
+      <video id="video" autoplay muted playsinline></video>
+      <canvas id="heatmapCanvas"></canvas>
+      <canvas id="overlay"></canvas>
+      <div class="scan-line" id="scanLine"></div>
+      <div class="placeholder" id="placeholder">
+        <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+          <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+          <rect x="2" y="2" width="20" height="20" rx="4" stroke-opacity=".3"/>
+        </svg>
+        <p>Click <strong>Start Camera</strong> to begin live skin analysis</p>
+      </div>
+    </div>
+    <div class="cam-footer">
+      <button class="btn-p" id="btnStart">▶ Start Camera</button>
+      <button class="btn-s" id="btnStop" disabled>⏹ Stop</button>
+      <span style="font-size:.68rem;color:var(--muted);margin-left:auto" id="srcBadge">—</span>
+    </div>
+  </div>
+
+  <!-- ── Sidebar ── -->
+  <div class="sidebar">
+
+    <!-- 1. Condition + Score -->
+    <div class="card">
+      <div class="card-hd">Skin Condition <span class="tag tag-cv">CV Analysis</span></div>
+      <div class="card-body">
+        <div class="cond-name" id="condName">Waiting…</div>
+        <div class="score-row">
+          <div class="score-ring" id="scoreRing"><span id="scoreVal">—</span></div>
+          <div class="sev-info">
+            <div class="sev-txt" id="sevTxt">—</div>
+            <div class="sev-sub">Severity score / 10</div>
+          </div>
+        </div>
+        <div class="conf-row">
+          <div class="conf-bar"><div class="conf-fill" id="confFill" style="width:0%"></div></div>
+          <div class="conf-pct" id="confPct">0%</div>
+        </div>
+        <div id="urgWrap"></div>
+      </div>
+    </div>
+
+    <!-- 2. Multi-zone disease detections -->
+    <div class="card">
+      <div class="card-hd">Zone Detections <span class="tag tag-cv">MediaPipe</span></div>
+      <div class="card-body" id="zonesBody">
+        <div class="empty">Start camera for zone-by-zone analysis</div>
+      </div>
+    </div>
+
+    <!-- 3. Explainable AI -->
+    <div class="card">
+      <div class="card-hd">Why AI Detected This <span class="tag tag-groq">XAI</span></div>
+      <div class="card-body" id="explainBody">
+        <div class="empty">AI reasoning will appear here…</div>
+      </div>
+    </div>
+
+    <!-- Remedies -->
+    <div class="card">
+      <div class="card-hd">Home Remedies <span class="tag tag-nat">Natural</span></div>
+      <div class="card-body">
+        <div class="remedy-list" id="remedyList"><div class="empty">Waiting…</div></div>
+      </div>
+    </div>
+
+    <!-- 5a. Medicines + ingredients -->
+    <div class="card">
+      <div class="card-hd">Medicines & Treatments <span class="tag tag-groq">Groq LLM</span></div>
+      <div class="card-body">
+        <div class="med-list" id="medList"><div class="empty">Waiting for analysis…</div></div>
+      </div>
+    </div>
+
+    <!-- 5b. Products + ingredients -->
+    <div class="card">
+      <div class="card-hd">Product Recommendations <span class="tag tag-shop">Ingredient AI</span></div>
+      <div class="card-body">
+        <div class="prod-list" id="prodList"><div class="empty">Waiting for analysis…</div></div>
+      </div>
+    </div>
+
+    <!-- 4. Beauty & Grooming -->
+    <div class="card">
+      <div class="card-hd">Beauty & Grooming Advisor <span class="tag tag-groq">Face Shape AI</span></div>
+      <div class="card-body" id="groomBody">
+        <div class="empty">Waiting for face shape detection…</div>
+      </div>
+    </div>
+
+  </div><!-- /sidebar -->
+</main>
+
+<canvas id="captureCanvas" style="display:none"></canvas>
+
+<script>
+/* ══════════════════════════════════════════════════════════════
+   CONFIG
+══════════════════════════════════════════════════════════════ */
+const WS_URL         = `ws://${location.hostname}:8000/ws/skin-analysis`;
+const FRAME_INTERVAL = 333;
+const CAP_W = 320, CAP_H = 240;
+
+/* ══════════════════════════════════════════════════════════════
+   STATE
+══════════════════════════════════════════════════════════════ */
+let ws=null, stream=null, frameTimer=null;
+let fpsCount=0, lastFps=Date.now(), showHeatmap=false;
+
+const video    = document.getElementById('video');
+const overlay  = document.getElementById('overlay');
+const hmCanvas = document.getElementById('heatmapCanvas');
+const capture  = document.getElementById('captureCanvas');
+const ctx2d    = capture.getContext('2d');
+capture.width=CAP_W; capture.height=CAP_H;
+
+const $= id => document.getElementById(id);
+
+/* ══════════════════════════════════════════════════════════════
+   BUTTONS
+══════════════════════════════════════════════════════════════ */
+$('btnStart').addEventListener('click', startSession);
+$('btnStop').addEventListener('click',  stopSession);
+$('hmBtn').addEventListener('click', () => {
+  showHeatmap = !showHeatmap;
+  $('hmBtn').classList.toggle('on', showHeatmap);
+  hmCanvas.style.opacity = showHeatmap ? '0.55' : '0';
+});
+
+function setStatus(cls, txt){
+  const p=$('statusPill'); p.className=`pill ${cls}`;
+  $('statusTxt').textContent=txt;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   SESSION
+══════════════════════════════════════════════════════════════ */
+async function startSession(){
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:'user',width:{ideal:640},height:{ideal:480}}, audio:false
+    });
+    video.srcObject=stream;
+    $('placeholder').style.display='none';
+    $('scanLine').classList.add('active');
+    $('btnStart').disabled=true; $('btnStop').disabled=false;
+    connectWS();
+  }catch(e){ setStatus('err','Camera denied'); }
+}
+function stopSession(){
+  clearInterval(frameTimer); frameTimer=null;
+  if(ws){ws.close();ws=null;}
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  video.srcObject=null;
+  $('placeholder').style.display='flex';
+  $('scanLine').classList.remove('active');
+  $('btnStart').disabled=false; $('btnStop').disabled=true;
+  setStatus('','Disconnected');
+}
+
+/* ══════════════════════════════════════════════════════════════
+   WEBSOCKET
+══════════════════════════════════════════════════════════════ */
+function connectWS(){
+  setStatus('','Connecting…');
+  ws=new WebSocket(WS_URL);
+  ws.onopen=()=>{ setStatus('live','Live'); startFrameLoop(); };
+  ws.onmessage=({data})=>{
+    const msg=JSON.parse(data);
+    if(msg.type==='pong') return;
+    if(!msg.type||msg.condition) renderResult(msg);
+  };
+  ws.onerror=()=>setStatus('err','WS Error');
+  ws.onclose=()=>{ if(stream){setStatus('','Reconnecting…');setTimeout(connectWS,2000);} };
+}
+
+/* ══════════════════════════════════════════════════════════════
+   FRAME LOOP
+══════════════════════════════════════════════════════════════ */
+function startFrameLoop(){
+  clearInterval(frameTimer);
+  frameTimer=setInterval(sendFrame, FRAME_INTERVAL);
+}
+function sendFrame(){
+  if(!ws||ws.readyState!==WebSocket.OPEN||!video.videoWidth) return;
+  ctx2d.drawImage(video,0,0,CAP_W,CAP_H);
+  ws.send(JSON.stringify({type:'frame',data:capture.toDataURL('image/jpeg',.75)}));
+  fpsCount++;
+  const now=Date.now();
+  if(now-lastFps>=1000){
+    $('fpsVal').textContent=$('fpsVal2').textContent=fpsCount;
+    fpsCount=0; lastFps=now;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   OVERLAY — zone bounding boxes + face outline
+══════════════════════════════════════════════════════════════ */
+const ISSUE_COLORS={
+  acne:'#f87171', oily:'#fbbf24', dark_circles:'#60a5fa',
+  dark_spot:'#a78bfa', wrinkles:'#fb923c', dry:'#94a3b8', clear:'#34d399'
+};
+const ZONE_LABELS={
+  acne:'Acne', oily:'Oil Zone', dark_circles:'Dark Circles',
+  dark_spot:'Dark Spot', wrinkles:'Wrinkles', dry:'Dry', clear:'Clear'
+};
+
+function drawOverlay(r){
+  const oc=overlay;
+  oc.width=video.clientWidth; oc.height=video.clientHeight;
+  const ctx=oc.getContext('2d');
+  ctx.clearRect(0,0,oc.width,oc.height);
+  const W=oc.width, H=oc.height;
+
+  // Face outline
+  if(r.face_bbox_rel){
+    const [fx,fy,fw,fh]=r.face_bbox_rel;
+    const x=fx*W, y=fy*H, w=fw*W, h=fh*H;
+    const score=r.severity_score||1;
+    const fcol=score>=7?'#f87171':score>=4?'#fbbf24':'#34d399';
+    ctx.strokeStyle=fcol; ctx.lineWidth=2; ctx.shadowColor=fcol; ctx.shadowBlur=10;
+    // Corner brackets
+    const cs=18;
+    [[x,y],[x+w,y],[x,y+h],[x+w,y+h]].forEach(([cx,cy],i)=>{
+      const sx=i%2===0?1:-1, sy=i<2?1:-1;
+      ctx.beginPath();ctx.moveTo(cx+sx*cs,cy);ctx.lineTo(cx,cy);ctx.lineTo(cx,cy+sy*cs);ctx.stroke();
+    });
+    // Label
+    ctx.shadowBlur=0;
+    const lbl=(r.condition||'').toUpperCase();
+    ctx.font='bold 10px monospace';
+    const tw=ctx.measureText(lbl).width;
+    ctx.fillStyle=fcol+'bb';ctx.fillRect(x,y-18,tw+10,16);
+    ctx.fillStyle='#fff';ctx.fillText(lbl,x+5,y-5);
+  }
+
+  // Zone bounding boxes
+  const zones=r.zones||[];
+  zones.filter(z=>z.issue!=='clear').forEach(z=>{
+    const [bx,by,bw,bh]=z.bbox_rel;
+    const x=bx*W, y=by*H, w=bw*W, h=bh*H;
+    const col=ISSUE_COLORS[z.issue]||'#7c6af7';
+    ctx.shadowBlur=8; ctx.shadowColor=col;
+    ctx.strokeStyle=col; ctx.lineWidth=1.5;
+    ctx.setLineDash([4,3]);
+    ctx.strokeRect(x,y,w,h);
+    ctx.setLineDash([]);
+    ctx.shadowBlur=0;
+    // Mini label
+    const lbl=`${ZONE_LABELS[z.issue]||z.issue}`;
+    ctx.font='9px monospace';
+    const tw=ctx.measureText(lbl).width;
+    ctx.fillStyle=col+'cc';ctx.fillRect(x,y+h,tw+8,14);
+    ctx.fillStyle='#fff';ctx.fillText(lbl,x+4,y+h+10);
+  });
+}
+
+/* ══════════════════════════════════════════════════════════════
+   HEATMAP CANVAS
+══════════════════════════════════════════════════════════════ */
+function drawHeatmap(heatmap){
+  if(!heatmap) return;
+  const hc=hmCanvas;
+  hc.width=video.clientWidth; hc.height=video.clientHeight;
+  const ctx=hc.getContext('2d');
+  ctx.clearRect(0,0,hc.width,hc.height);
+  const rows=heatmap.length, cols=heatmap[0].length;
+  const cw=hc.width/cols, ch=hc.height/rows;
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+      const v=heatmap[r][c];
+      if(v<10) continue;
+      const alpha=(v/255)*0.85;
+      // Green→Yellow→Red gradient
+      const hue=120-(v/255)*120;
+      ctx.fillStyle=`hsla(${hue},90%,55%,${alpha})`;
+      ctx.fillRect(c*cw,r*ch,cw+1,ch+1);
+    }
+  }
+  // Gaussian-style smooth
+  ctx.filter='blur(8px)';
+  const tmp=ctx.getImageData(0,0,hc.width,hc.height);
+  ctx.filter='none';
+}
+
+/* ══════════════════════════════════════════════════════════════
+   RENDER RESULT
+══════════════════════════════════════════════════════════════ */
+function renderResult(r){
+  // ── Header ──────────────────────────────────────────────────
+  $('fdot').className=`fdot${r.face_detected?' on':''}`;
+  $('fLabel').textContent=r.face_detected?'Face detected':'No face';
+  $('srcBadge').textContent=r.source||'—';
+
+  if(r.face_shape&&r.face_shape!=='unknown'){
+    const sc=$('shapeChip'); sc.style.display='inline-flex';
+    sc.textContent=`${faceShapeEmoji(r.face_shape)} ${r.face_shape}`;
+  }
+
+  // ── Canvas overlays ──────────────────────────────────────────
+  drawOverlay(r);
+  if(r.heatmap) drawHeatmap(r.heatmap);
+
+  // ── Condition card ───────────────────────────────────────────
+  $('condName').textContent=r.condition||'—';
+  const score=r.severity_score||0;
+  $('scoreVal').textContent=score||'—';
+  const col=score>=7?'var(--danger)':score>=4?'var(--warn)':'var(--ok)';
+  const deg=Math.round((score/10)*360);
+  $('scoreRing').style.background=`conic-gradient(${col} ${deg}deg,var(--border) ${deg}deg)`;
+  $('sevTxt').textContent=r.severity?cap(r.severity):'—';
+  $('sevTxt').style.color=col;
+  const pct=Math.round((r.confidence||0)*100);
+  $('confFill').style.width=pct+'%'; $('confPct').textContent=pct+'%';
+  const urg=(r.urgency||'low').toLowerCase();
+  const urgCls={low:'urg-low',medium:'urg-med',high:'urg-hi'};
+  const urgEmoji={low:'🟢',medium:'🟡',high:'🔴'};
+  $('urgWrap').innerHTML=`<span class="urg-pill ${urgCls[urg]||'urg-low'}">${urgEmoji[urg]||'⚪'} ${cap(urg)} urgency</span>`;
+
+  // ── 2. Zone Detections ───────────────────────────────────────
+  const zones=r.zones||[];
+  if(zones.length){
+    const rows=zones.map(z=>{
+      const sc=z.severity==='none'?'zsev-none':`zsev-${z.severity}`;
+      const col2=ISSUE_COLORS[z.issue]||'#7c6af7';
+      return `<div class="zone-row">
+        <span class="zone-name" style="color:${col2}">${z.zone.replace('_',' ')}</span>
+        <span class="zone-issue">${ZONE_LABELS[z.issue]||z.issue}</span>
+        <span class="zone-sev ${sc}">${cap(z.severity)}</span>
+        <span class="zone-conf">${Math.round(z.confidence*100)}%</span>
+      </div>`;
+    }).join('');
+    $('zonesBody').innerHTML=`<div class="zone-grid">${rows}</div>`;
+  } else {
+    $('zonesBody').innerHTML='<div class="empty">Analysing zones…</div>';
+  }
+
+  // ── 3. Explainability ────────────────────────────────────────
+  const exp=r.explanation||r.cv_explanation||'';
+  const met=r.metrics||{};
+  if(exp){
+    const metHtml=Object.entries(met).map(([k,v])=>
+      `<div class="metric-chip"><div class="ml">${k.replace(/_/g,' ')}</div><div class="mv">${typeof v==='number'?v.toFixed(2):v}</div></div>`
+    ).join('');
+    $('explainBody').innerHTML=`
+      <div class="explain-box">
+        <div class="why-label">🧠 Why AI detected this</div>
+        <div>${exp}</div>
+      </div>
+      ${metHtml?`<div class="cv-metrics">${metHtml}</div>`:''}
+    `;
+  } else {
+    $('explainBody').innerHTML='<div class="empty">Waiting for analysis…</div>';
+  }
+
+  // ── Remedies ─────────────────────────────────────────────────
+  const RICONS=['🌿','💧','🍯','🧊','☕','🌱','🥑'];
+  const rems=r.remedies||[];
+  $('remedyList').innerHTML=rems.length
+    ? rems.map((rem,i)=>`<div class="remedy-item"><span class="remedy-icon">${RICONS[i%RICONS.length]}</span><span>${rem}</span></div>`).join('')
+    : '<div class="empty">Waiting for Groq analysis…</div>';
+
+  // ── 5a. Medicines + ingredient analysis ──────────────────────
+  const meds=r.medicines||[];
+  $('medList').innerHTML=meds.length
+    ? meds.map(m=>`
+        <div class="med-card">
+          <div class="med-top">
+            <span class="med-name">${m.name}</span>
+            <span class="med-type">${m.type}</span>
+          </div>
+          ${m.active_ingredient?`
+          <div class="med-ing">
+            <div><span class="ing-label">Active ingredient: </span><span class="ing-name">${m.active_ingredient}</span></div>
+            ${m.ingredient_benefit?`<div class="ing-why">→ ${m.ingredient_benefit}</div>`:''}
+          </div>`:''}
+          <div class="med-note">${m.note||''}</div>
+        </div>`).join('')
+    : '<div class="empty">Waiting for analysis…</div>';
+
+  // ── 5b. Products + ingredient analysis ───────────────────────
+  const prods=r.products||[];
+  $('prodList').innerHTML=prods.length
+    ? prods.map(p=>`
+        <div class="prod-card">
+          <div class="prod-top">
+            <span class="prod-name">${p.name}</span>
+            <span class="prod-cat">${p.category}</span>
+          </div>
+          ${p.key_ingredient?`
+          <div class="prod-ing">
+            <div><span class="ing-label">Key ingredient: </span><span class="ing-name">${p.key_ingredient}</span></div>
+            ${p.ingredient_benefit?`<div class="ing-why">→ ${p.ingredient_benefit}</div>`:''}
+          </div>`:''}
+          <div class="prod-why">${p.why||''}</div>
+        </div>`).join('')
+    : '<div class="empty">Waiting for analysis…</div>';
+
+  // ── 4. Beauty & Grooming (face shape aware) ──────────────────
+  const grm=r.grooming||{};
+  if(grm.face_shape||grm.hairstyle){
+    const shape=grm.face_shape||r.face_shape||'unknown';
+    const habits=(grm.skin_habits||[]).map((h,i)=>
+      `<div class="groom-tip"><span class="groom-tip-icon">${['🧴','🌊','💤','☀️'][i%4]}</span><span>${h}</span></div>`
+    ).join('');
+    $('groomBody').innerHTML=`
+      <div class="groom-hero">
+        <div class="face-shape-icon">${faceShapeEmoji(shape)}</div>
+        <div class="groom-hero-text">
+          <div class="gh-label">Face Shape</div>
+          <div class="gh-shape">${cap(shape)} Face</div>
+        </div>
+      </div>
+      <div class="groom-tips">
+        ${grm.hairstyle?`<div class="groom-tip"><span class="groom-tip-icon">✂️</span><span><strong>Hairstyle:</strong> ${grm.hairstyle}</span></div>`:''}
+        ${grm.beard_tip?`<div class="groom-tip"><span class="groom-tip-icon">🧔</span><span><strong>Beard:</strong> ${grm.beard_tip}</span></div>`:''}
+        ${habits}
+      </div>
+    `;
+  } else {
+    $('groomBody').innerHTML='<div class="empty">Waiting for face shape detection…</div>';
+  }
+
+  // Doctor alert
+  if(r.see_doctor&&!document.querySelector('.doc-alert')){
+    const a=document.createElement('div');
+    a.className='card doc-alert'; a.style.padding='13px 16px';
+    a.innerHTML='⚠️ This condition may require professional dermatological consultation.';
+    document.querySelector('.sidebar').appendChild(a);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   UTILS
+══════════════════════════════════════════════════════════════ */
+function cap(s){ return s?s.charAt(0).toUpperCase()+s.slice(1):s; }
+function faceShapeEmoji(s){
+  return {oval:'🥚',round:'⭕',square:'⬜',heart:'❤️',oblong:'🫙',unknown:'👤'}[s]||'👤';
+}
+
+/* Keepalive */
+setInterval(()=>{ if(ws&&ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify({type:'ping'})); },20000);
+</script>
+</body>
+</html>

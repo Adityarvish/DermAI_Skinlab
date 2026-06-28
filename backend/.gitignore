@@ -1,0 +1,61 @@
+# ---- Python / FastAPI backend ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+backend/venv/
+
+# Environment variables / secrets
+.env
+.env.*
+*.env
+**/secrets.json
+**/*api_key*
+
+# Logs
+*.log
+logs/
+
+# Cache / model artifacts
+cache/
+*.cache
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Mediapipe / CV model downloads (often large binaries)
+*.task
+*.tflite
+*.pb
+models/
+
+# ---- Frontend (plain JS/HTML) ----
+node_modules/
+dist/
+.frontend_cache/
+
+# ---- Docker ----
+*.pid
+docker-compose.override.yml
+
+# ---- OS / Editor ----
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# ---- Misc ----
+*.bak
+*.tmp
